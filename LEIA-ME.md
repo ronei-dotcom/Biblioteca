@@ -26,7 +26,8 @@ Abra o endereço no navegador (Chrome no Android, Safari no iPhone/iPad), use **
 
 - **Biblioteca > botão +**: cadastre o livro com título, autor, foto da capa e PDF. O total de páginas é preenchido sozinho. Se você não escolher uma foto, a capa é criada a partir da primeira página do PDF.
 - **Botão central**: abre a preparação de leitura (cronometrado de 5 a 120 min ou leitura livre).
-- **Dentro do leitor**: o tempo só conta com o app aberto e a tela ativa. Toque no cronômetro para pausar. Deslize para os lados ou use as setas para virar a página. Os botões de lupa dão zoom, e a lua escurece o fundo da página.
+- **Dentro do leitor**: o tempo conta pelo relógio, mesmo com a tela apagada. Toque no cronômetro para pausar.
+- **Livro físico**: na preparação da leitura escolha "Livro físico" (ou cadastre o livro sem PDF). O cronômetro continua contando com a tela apagada ou o app fechado. Ao encerrar, informe a página em que parou e as páginas lidas são calculadas sozinhas. Deslize para os lados ou use as setas para virar a página. Os botões de lupa dão zoom, e a lua escurece o fundo da página.
 - **Ao encerrar**: o app mostra a página onde você parou e as páginas lidas (calculadas pelo avanço). Você pode corrigir antes de salvar.
 - **Offline**: o PDF fica salvo no aparelho depois da primeira abertura. Em **Ajustes** há um botão para baixar todos de uma vez. Sessões feitas sem internet sincronizam sozinhas depois.
 

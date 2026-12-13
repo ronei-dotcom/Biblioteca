@@ -516,7 +516,7 @@ function viewHome(v) {
   const reading = S.books.filter(b => b.status === 'reading').sort((a, b) => lastRead(b).localeCompare(lastRead(a)));
   const shelf = reading.length ? `<div class="row">${reading.map(b => `<button class="bk" data-act="setup" data-id="${b.id}">
       ${coverHTML(b)}<div class="pct"><span>${pct(b)}%</span><span>p. ${b.current_page || 0}</span></div><div class="bar"><i style="width:${pct(b)}%"></i></div></button>`).join('')}</div>`
-    : `<div class="empty"><b>Sua estante está vazia</b>Cadastre um livro com o PDF para começar a ler.
+    : `<div class="empty"><b>Sua estante está vazia</b>Cadastre um livro (com PDF ou físico) para começar a ler.
        <div style="margin-top:16px"><button class="btn sm" data-act="add">Adicionar livro</button></div></div>`;
   // próxima conquista (a mais perto de subir de nível)
   const near = ACH.map(a => ({ a, ...achProgress(a, st) })).filter(x => x.nxt).sort((x, y) => y.p - x.p)[0];
@@ -794,7 +794,7 @@ async function openBook(id) {
       <button class="ib" data-act="fav" data-id="${id}" aria-label="Favorito" style="${b.favorite ? 'color:#e88b8b' : ''}"><svg width="22" height="22" viewBox="0 0 24 24" fill="${b.favorite ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICON.heart}</svg></button></div>
     <div class="det">${coverHTML(b)}<div style="min-width:0"><h1>${esc(b.title)}</h1><div class="mut" style="margin-top:6px">${esc(b.author || 'Autor desconhecido')}</div>
       <div style="margin-top:14px;font-size:15px">Página ${b.current_page || 0} de ${b.total_pages || '?'}</div><div class="bar"><i style="width:${b.status === 'finished' ? 100 : pct(b)}%"></i></div>
-      <div class="badge-sm">${b.pdf_path || local ? (local ? '✓ Disponível offline' : '☁ Na nuvem (baixa ao abrir)') : '⚠ Sem PDF'}</div>
+      <div class="badge-sm">${b.pdf_path || local ? (local ? '✓ Disponível offline' : '☁ Na nuvem (baixa ao abrir)') : '📖 Livro físico (sem PDF)'}</div>
       ${b._upPdf ? '<div class="badge-sm">⏳ Aguardando envio do PDF</div>' : ''}
       ${hs.length ? `<div class="mcount"><span class="k-like"><i></i>${cnt('like')}</span><span class="k-doubt"><i></i>${cnt('doubt')}</span><span class="k-note"><i></i>${cnt('note')}</span></div>` : ''}</div></div>
     ${b.status === 'finished' && b.rating ? `<p class="center" style="margin:22px 0 0"><span style="color:var(--gold);font-size:24px;letter-spacing:3px">${'★'.repeat(b.rating)}</span></p>` : ''}
@@ -819,10 +819,10 @@ function openForm(id) {
     <div class="two"><label class="fld"><span>Total de páginas</span><input id="fPages" type="number" inputmode="numeric" min="0" value="${b?.total_pages || ''}"></label>
       <label class="fld"><span>Situação</span><select id="fStatus">${[['reading', 'Lendo'], ['want', 'Quero ler'], ['finished', 'Já lido']].map(([k, n]) => `<option value="${k}" ${(b?.status || 'reading') === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label></div>
     ${b ? `<label class="fld"><span>Página em que você está</span><input id="fCur" type="number" inputmode="numeric" min="0" value="${b.current_page || 0}"></label>` : ''}
-    <label class="fld"><span>Arquivo PDF</span><input id="fPdf" type="file" accept="application/pdf,.pdf"></label>
+    <label class="fld"><span>Arquivo PDF (opcional)</span><input id="fPdf" type="file" accept="application/pdf,.pdf"></label>
     <label class="fld"><span>Foto da capa (opcional)</span><input id="fCover" type="file" accept="image/*"></label>
     <div class="cover preview" id="fPrevBox" hidden><img id="fPrev" alt="" hidden></div>
-    <p class="note" id="fNote">${b ? 'Deixe os arquivos em branco para manter os atuais.' : 'Ao escolher o PDF, o app preenche o total de páginas e cria a capa a partir da primeira página.'}</p>
+    <p class="note" id="fNote">${b ? 'Deixe os arquivos em branco para manter os atuais.' : 'Ao escolher o PDF, o app preenche o total de páginas e cria a capa a partir da primeira página. Para livro físico, deixe o PDF em branco.'}</p>
     <div style="margin-top:18px"><button class="btn" id="fSave">Salvar livro</button><button class="btn sec2" id="fCancel">Cancelar</button></div>`, true);
   const note = t => $('#fNote', m).textContent = t;
   const showPrev = blob => { const u = URL.createObjectURL(blob); const i = $('#fPrev', m); i.src = u; i.hidden = false; $('#fPrevBox', m).hidden = false; };
@@ -871,7 +871,8 @@ function openForm(id) {
 }
 
 /* ---------- Preparar leitura ---------- */
-const SU = { id: null, mode: localStorage.getItem('suMode') || 'timed', min: +localStorage.getItem('suMin') || 30 };
+const SU = { id: null, mode: localStorage.getItem('suMode') || 'timed', min: +localStorage.getItem('suMin') || 30, src: localStorage.getItem('suSrc') || 'pdf' };
+const hasPdf = b => !!(b && (b.pdf_path || b._upPdf));
 function setupHTML() {
   const b = bookById(SU.id);
   return `<div class="bar-top"><button class="ib" data-act="closeOv" aria-label="Fechar">${ic('x', 20)}</button><button class="lnk" data-act="swap">Trocar livro</button></div>
@@ -880,7 +881,10 @@ function setupHTML() {
       <button class="ed" data-act="editPage">${ic('pen', 16)} Editar</button></div>
     <div class="where"><div><small>Total de páginas</small><b>${b.total_pages || 'Não informado'}</b></div>
       <button class="ed" data-act="editTotal">${ic('pen', 16)} Ajustar</button></div>
-    <div class="pill2" style="margin-top:18px"><button class="pill ${SU.mode === 'timed' ? 'on' : ''}" data-act="suMode" data-v="timed">${ic('clock', 20)} Cronometrado</button>
+    ${hasPdf(b) ? `<div class="pill2" style="margin-top:18px"><button class="pill ${SU.src !== 'fisico' ? 'on' : ''}" data-act="suSrc" data-v="pdf">${ic('book', 20)} No PDF</button>
+      <button class="pill ${SU.src === 'fisico' ? 'on' : ''}" data-act="suSrc" data-v="fisico">${ic('clock', 20)} Livro físico</button></div>`
+      : `<p class="freebox" style="margin-top:18px">Livro sem PDF: use o cronômetro enquanto lê o livro físico.</p>`}
+    <div class="pill2" style="margin-top:10px"><button class="pill ${SU.mode === 'timed' ? 'on' : ''}" data-act="suMode" data-v="timed">${ic('clock', 20)} Cronometrado</button>
       <button class="pill ${SU.mode === 'free' ? 'on' : ''}" data-act="suMode" data-v="free">${ic('inf', 22)} Leitura livre</button></div>
     ${SU.mode === 'timed' ? `<div class="big" id="suBig">${SU.min} min</div>
       <input type="range" id="suRange" min="5" max="120" step="5" value="${SU.min}" aria-label="Minutos">
@@ -901,8 +905,9 @@ let R = null;
 const RTHEMES = ['paper', 'mist', 'night'], RTN = { paper: 'Papel', mist: 'Névoa', night: 'Noite' };
 async function startReading() {
   const b = bookById(SU.id); if (!b) return;
-  localStorage.setItem('suMode', SU.mode); localStorage.setItem('suMin', SU.min);
-  if (!b.pdf_path && !(await hasLocalPdf(b.id))) { toast('Este livro não tem PDF. Abra "Editar livro" e adicione um.', 4000); return; }
+  localStorage.setItem('suMode', SU.mode); localStorage.setItem('suMin', SU.min); localStorage.setItem('suSrc', SU.src);
+  if (physActive()) { toast('Já existe uma leitura em andamento. Encerre-a antes de começar outra.', 4000); openPhysical(); return; }
+  if (SU.src === 'fisico' || (!b.pdf_path && !(await hasLocalPdf(b.id)))) { startPhysical(b, SU.mode, SU.min); return; }
   let rec = await DB.get('blobs', 'pdf:' + b.id), blob = rec && rec.blob;
   if (!blob) {
     if (!navigator.onLine) { toast('Sem internet, e o PDF ainda não foi baixado neste aparelho.', 4000); return; }
@@ -1291,7 +1296,7 @@ function relayout() {
 function tick() {
   if (!R) return;
   const n = Date.now(), dt = n - R.last; R.last = n;
-  if (!R.paused && !document.hidden && dt < 2500) R.acc += dt;
+  if (!R.paused) R.acc += dt;
   updateTimer();
   if (R.mode === 'timed' && !R.done && R.acc >= R.target) timeUp();
   if (n - R.draftAt > 5000) {
@@ -1313,7 +1318,7 @@ function timeUp() {
   $('#tuEnd', m).onclick = () => { m.remove(); endDialog(); };
 }
 async function wakeLock() { try { if ('wakeLock' in navigator && R && !document.hidden) R.wake = await navigator.wakeLock.request('screen'); } catch { } }
-document.addEventListener('visibilitychange', () => { if (!R) return; if (document.hidden) tick(); else { R.last = Date.now(); wakeLock(); } });
+document.addEventListener('visibilitychange', () => { if (!R) return; tick(); if (!document.hidden) wakeLock(); });
 
 function closeReader() {
   if (!R) return;
@@ -1340,10 +1345,15 @@ function sessionDialog(d, cb) {
     <p class="mut" style="margin:4px 0 4px">${esc(b.title)} · ${fmtDur(d.sec)} de leitura</p>
     <div class="two"><label class="fld"><span>Parei na página</span><input id="sdEnd" type="number" inputmode="numeric" min="1" value="${d.page}"></label>
       <label class="fld"><span>Páginas lidas</span><input id="sdPg" type="number" inputmode="numeric" min="0" value="${pages0}"></label></div>
-    <p class="note">As páginas lidas foram calculadas pelo avanço no leitor. Corrija se precisar.</p>
+    <p class="note">${d.physical ? `Você começou na página ${d.startPage}. Informe a página em que parou e as páginas lidas são calculadas sozinhas.` : 'As páginas lidas foram calculadas pelo avanço no leitor. Corrija se precisar.'}</p>
     <div style="margin-top:16px"><button class="btn" id="sdSave">Salvar sessão</button>
     ${cb.onContinue ? '<button class="btn sec2" id="sdCont">Continuar lendo</button>' : ''}
     <button class="btn danger" id="sdDisc">Descartar</button></div>`, true);
+  if (d.physical) {
+    const e = $('#sdEnd', m);
+    e.oninput = () => { const v = parseInt(e.value); if (v > 0) $('#sdPg', m).value = Math.max(0, v - d.startPage); };
+    setTimeout(() => { try { e.focus(); e.select(); } catch { } }, 50);
+  }
   $('#sdSave', m).onclick = async () => {
     const end = Math.max(1, parseInt($('#sdEnd', m).value) || d.page), pg = Math.max(0, parseInt($('#sdPg', m).value) || 0);
     if (d.sec >= 5 || pg > 0) await saveSession({ id: uid(), book_id: b.id, started_at: d.startedAt, ended_at: nowISO(), duration_sec: d.sec, start_page: d.startPage, end_page: end, pages_read: pg, mode: d.mode, deleted: false });
@@ -1368,6 +1378,69 @@ function checkDraft() {
   $('#drYes', m).onclick = () => { m.remove(); sessionDialog({ book: b, startedAt: d.startedAt, sec: Math.round(d.acc / 1000), startPage: d.startPage, furthest: d.furthest, read: d.read, page: d.page, mode: d.mode }, { onSaved: () => localStorage.removeItem('folio_draft'), onDiscard: () => localStorage.removeItem('folio_draft') }); };
   $('#drNo', m).onclick = () => { m.remove(); localStorage.removeItem('folio_draft'); };
 }
+
+
+/* =====================================================================
+   Leitura de livro físico: cronômetro sem PDF
+   O tempo é calculado pelo relógio (início salvo no aparelho), então
+   continua certo com a tela apagada e até se o app for fechado.
+   ===================================================================== */
+const PKEY = 'folio_phys';
+let P = null, PT = null;
+const physLoad = () => { try { return JSON.parse(localStorage.getItem(PKEY) || 'null'); } catch { return null; } };
+const physSave = () => { try { P && localStorage.setItem(PKEY, JSON.stringify(P)); } catch { } };
+const physActive = () => !!(P || physLoad());
+const physMs = () => P ? P.acc + (P.run ? Date.now() - P.run : 0) : 0;
+function startPhysical(b, mode, min) {
+  const sp = Math.max(1, b.current_page || 1);
+  P = { id: b.id, startedAt: nowISO(), startPage: sp, acc: 0, run: Date.now(), mode, target: min * 60000, alerted: false };
+  physSave(); $$('.ov').forEach(o => o.remove()); openPhysical();
+}
+function openPhysical() {
+  if (!P) P = physLoad(); if (!P) return;
+  const b = bookById(P.id); if (!b) { localStorage.removeItem(PKEY); P = null; return; }
+  $$('.ov').forEach(o => o.remove());
+  const o = overlay(`<div class="bar-top"><button class="ib" data-act="pEnd" aria-label="Encerrar leitura">${ic('x', 20)}</button><span></span></div>
+    <div class="setup"><div class="cv">${coverHTML(b)}</div><h1>${esc(b.title)}</h1><div class="au">Livro físico · começou na página ${P.startPage}</div>
+    <div class="big" id="pT" style="font-size:72px">00:00</div><div class="mut" id="pSub" style="margin-bottom:26px"></div>
+    <button class="btn" id="pTog" data-act="pTog"></button>
+    <button class="btn sec2" data-act="pEnd">Encerrar leitura</button>
+    <p class="note" style="margin-top:18px">Pode desligar a tela ou sair do app: o tempo continua contando.</p></div>`);
+  o.id = 'physOv'; physTick();
+  clearInterval(PT); PT = setInterval(physTick, 500);
+}
+function physTick() {
+  if (!P) return;
+  const ms = physMs(), timed = P.mode === 'timed';
+  const t = $('#pT'); if (!t) return;
+  t.textContent = fmtClock(timed && !P.alerted ? (P.target - ms) / 1000 : ms / 1000);
+  $('#pSub').textContent = !P.run ? 'pausado' : timed && !P.alerted ? 'restante' : timed ? 'meta concluída · contando o tempo total' : 'lendo';
+  $('#pTog').innerHTML = P.run ? 'Pausar' : 'Retomar';
+  if (timed && !P.alerted && P.run && ms >= P.target) {
+    P.alerted = true; physSave(); navigator.vibrate && navigator.vibrate([250, 120, 250]);
+    const m = modal(`<h3>Tempo concluído</h3><p class="mut" style="margin:6px 0 18px">Você leu por ${Math.round(ms / 60000)} minutos. Quer continuar?</p>
+      <button class="btn" id="tuGo">Continuar lendo</button><button class="btn sec2" id="tuEnd">Encerrar sessão</button>`, true);
+    $('#tuGo', m).onclick = () => m.remove();
+    $('#tuEnd', m).onclick = () => { m.remove(); physEnd(); };
+  }
+}
+function physToggle() {
+  if (!P) return;
+  if (P.run) { P.acc += Date.now() - P.run; P.run = 0; } else P.run = Date.now();
+  physSave(); physTick();
+}
+function physClose() { clearInterval(PT); PT = null; P = null; localStorage.removeItem(PKEY); $$('.ov').forEach(o => o.remove()); }
+function physEnd() {
+  if (!P) return;
+  const wasRunning = !!P.run; if (wasRunning) physToggle();
+  const b = bookById(P.id); if (!b) { physClose(); return; }
+  sessionDialog({ book: b, startedAt: P.startedAt, sec: Math.round(P.acc / 1000), startPage: P.startPage, furthest: P.startPage, read: 0, page: P.startPage, mode: P.mode, physical: true }, {
+    onSaved: () => physClose(),
+    onContinue: () => { if (wasRunning) physToggle(); },
+    onDiscard: () => { physClose(); render(); }
+  });
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden && P) physTick(); });
 
 /* ---------- Finalizar livro ---------- */
 function finishBookDialog(id) {
@@ -1478,17 +1551,21 @@ const ACT = {
     if (!(await askConfirm('Excluir livro?', `"${esc(b.title)}" e o PDF serão removidos da nuvem e de todos os aparelhos.`, 'Excluir'))) return;
     b.deleted = true; await saveBook(b); $$('.ov').forEach(o => o.remove()); render(); toast('Livro excluído.');
   },
-  setup: (t, id) => openSetup(id),
+  setup: (t, id) => physActive() ? openPhysical() : openSetup(id),
   read: () => {
-    const c = S.books.filter(b => b.status !== 'finished' && (b.pdf_path || b._upPdf)).sort((a, b) => lastRead(b).localeCompare(lastRead(a)));
-    if (c.length) openSetup(c[0].id); else if (S.books.length) { S.tab = 'library'; render(); toast('Escolha um livro com PDF para ler.'); } else openForm();
+    if (physActive()) { openPhysical(); return; }
+    const c = S.books.filter(b => b.status !== 'finished').sort((a, b) => lastRead(b).localeCompare(lastRead(a)));
+    if (c.length) openSetup(c[0].id); else if (S.books.length) { S.tab = 'library'; render(); toast('Escolha um livro na Biblioteca.'); } else openForm();
   },
   swap: () => {
-    const list = S.books.filter(b => b.pdf_path || b._upPdf);
-    const m = modal(`<h3>Escolha o livro</h3><div style="margin-top:12px">${list.map(b => `<button class="btn sec2 sm" style="justify-content:flex-start;padding:14px 16px" data-pick="${b.id}">${esc(b.title)}</button>`).join('') || '<p class="mut">Nenhum livro com PDF.</p>'}</div>`);
+    const list = S.books.slice().sort((a, b) => (a.status === 'finished') - (b.status === 'finished'));
+    const m = modal(`<h3>Escolha o livro</h3><div style="margin-top:12px">${list.map(b => `<button class="btn sec2 sm" style="justify-content:flex-start;padding:14px 16px" data-pick="${b.id}">${esc(b.title)}</button>`).join('') || '<p class="mut">Nenhum livro cadastrado.</p>'}</div>`);
     m.onclick = e => { const p = e.target.closest('[data-pick]'); if (p) { m.remove(); openSetup(p.dataset.pick); } else if (e.target === m) m.remove(); };
   },
   suMode: t => { SU.mode = t.dataset.v; refreshSetup(); },
+  suSrc: t => { SU.src = t.dataset.v; refreshSetup(); },
+  pTog: () => physToggle(),
+  pEnd: () => physEnd(),
   suPre: t => { SU.min = +t.dataset.v; refreshSetup(); },
   editPage: async () => {
     const b = bookById(SU.id); if (!b) return;
@@ -1575,5 +1652,6 @@ window.addEventListener('pagehide', () => { if (R) tick(); });
   window.addEventListener('focus', () => queueSync(300));
   document.addEventListener('visibilitychange', () => { if (!document.hidden) queueSync(300); });
   checkDraft();
+  if (physLoad()) openPhysical();
   if (!sb || localStorage.getItem('lastSync')) queueAch();
 })();

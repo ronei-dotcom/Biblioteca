@@ -1,11 +1,11 @@
 // Service worker: deixa o app abrir sem internet.
-const VERSION = 'folio-v3';
+const VERSION = 'folio-v4';
 const CDN = [
   'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js',
   'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js',
   'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.4/dist/umd/supabase.js'
 ];
-const SHELL = ['./', 'index.html', 'style.css?v=3', 'app.js?v=3', 'config.js?v=3', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
+const SHELL = ['./', 'index.html', 'style.css?v=4', 'app.js?v=4', 'config.js?v=4', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil((async () => {
