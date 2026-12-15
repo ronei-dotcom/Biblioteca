@@ -945,6 +945,7 @@ async function openReader(b, blob, mode, min) {
     page: start, startPage: start, furthest: start, read: 0, zoom: 1,
     mode, target: min * 60000, acc: 0, last: Date.now(), paused: false, done: false, startedAt: nowISO(),
     wake: null, draftAt: 0, theme, marking: false, drag: null, tc: {}, lastKind: localStorage.getItem('lastKind') || 'like',
+    pos: { page: start, frac: 0 }, rot: null,
     pages: [], rendered: new Set(), visible: new Set(), gen: 0, align: true, pumping: false, raf: 0, stageW: 0, pinch: null, seeking: false };
   const stage = $('#rStage'), seek = $('#rSeek');
   seek.max = pdf.numPages;
@@ -991,7 +992,7 @@ async function loadSizes(r) {
     st.scrollTop = Math.max(0, cur.offsetTop + frac * cur.offsetHeight);
   };
   const settle = async () => {
-    while (R === r && (Date.now() - r.lastScroll < 250 || r.seeking || r.drag)) await new Promise(ok => setTimeout(ok, 120));
+    while (R === r && (Date.now() - r.lastScroll < 250 || r.seeking || r.drag || r.rot)) await new Promise(ok => setTimeout(ok, 120));
     if (R === r) apply();
     dirty = false;
   };
@@ -1256,12 +1257,16 @@ function onScroll() {
   if (R.raf) return;
   R.raf = requestAnimationFrame(() => {
     if (!R) return; R.raf = 0;
-    const st = $('#rStage'), y = st.scrollTop + st.clientHeight * .35;
+    const st = $('#rStage');
+    // tela girando/mudando de largura: a rolagem aqui é falsa, não mexe na página
+    if (R.rot || st.clientWidth !== R.stageW) { beginRot(); return; }
+    const y = st.scrollTop + st.clientHeight * .35;
     let lo = 0, hi = R.pages.length - 1;
     while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (R.pages[mid].offsetTop <= y) lo = mid; else hi = mid - 1; }
     let n = lo + 1;
     if (st.scrollTop + st.clientHeight >= st.scrollHeight - 4) n = R.pages.length;
     if (n !== R.page) { pageChanged(n); updatePg(); }
+    R.pos = curPos();
   });
 }
 function pageChanged(n) {
@@ -1285,11 +1290,42 @@ function setZoom(z) {
   R.zoom = z; relayout();
 }
 const zoom = k => R && setZoom(R.zoom + k);
-function relayout() {
-  const st = $('#rStage'), cur = R.page, d = R.pages[cur - 1];
-  const frac = d.offsetHeight ? (st.scrollTop - d.offsetTop) / d.offsetHeight : 0;
+/* posição exata = página atual + quanto dela já passou do topo (0–1) */
+function curPos() {
+  const st = $('#rStage'), d = R.pages[R.page - 1];
+  const frac = d && d.offsetHeight ? (st.scrollTop - d.offsetTop) / d.offsetHeight : 0;
+  return { page: R.page, frac: Math.max(-.5, Math.min(1, frac)) };
+}
+function goPos(p) {
+  const st = $('#rStage'), nd = R.pages[p.page - 1]; if (!nd) return;
+  st.scrollTop = Math.max(0, nd.offsetTop + p.frac * nd.offsetHeight);
+}
+function relayout(pos) {
+  const st = $('#rStage');
+  pos = pos || curPos();
   R.gen++; buildPages(); R.stageW = st.clientWidth;
-  const nd = R.pages[cur - 1]; st.scrollTop = Math.max(0, nd.offsetTop + frac * nd.offsetHeight);
+  goPos(pos);
+}
+/* ---------- rotação da tela ---------- */
+// congela a última posição boa antes do navegador bagunçar a rolagem
+function beginRot() {
+  if (!R || R.rot) return;
+  R.rot = { page: R.pos.page, frac: R.pos.frac };
+  R.page = R.rot.page; updatePg();
+  clearTimeout(R.rt); R.rt = setTimeout(settleRot, 300);
+}
+function settleRot() {
+  if (!R || !R.rot) return;
+  const st = $('#rStage'), p = R.rot;
+  R.page = p.page;
+  if (st.clientWidth !== R.stageW) relayout(p); else goPos(p);
+  updatePg();
+  // espera a tela assentar (alguns aparelhos mudam de tamanho em duas etapas)
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    if (!R || R.rot !== p) return;
+    if ($('#rStage').clientWidth !== R.stageW) { R.rt = setTimeout(settleRot, 200); return; }
+    goPos(p); R.pos = { page: p.page, frac: p.frac }; R.rot = null;
+  }));
 }
 
 /* ---------- cronômetro ---------- */
@@ -1630,10 +1666,14 @@ document.addEventListener('input', e => {
     $$('.presets button').forEach(b => b.classList.toggle('on', +b.dataset.v === SU.min));
   }
 });
-window.addEventListener('resize', () => {
-  if (!R) return; clearTimeout(R.rt);
-  R.rt = setTimeout(() => { const st = $('#rStage'); if (R && st && st.clientWidth !== R.stageW) relayout(); }, 250);
-});
+function onResize() {
+  if (!R) return;
+  const st = $('#rStage'); if (!st) return;
+  if (R.rot || st.clientWidth !== R.stageW) { beginRot(); clearTimeout(R.rt); R.rt = setTimeout(settleRot, 300); }
+}
+window.addEventListener('resize', onResize);
+window.addEventListener('orientationchange', () => { if (R) { beginRot(); clearTimeout(R.rt); R.rt = setTimeout(settleRot, 300); } });
+try { screen.orientation.addEventListener('change', () => { if (R) { beginRot(); clearTimeout(R.rt); R.rt = setTimeout(settleRot, 300); } }); } catch { }
 window.addEventListener('pagehide', () => { if (R) tick(); });
 
 /* ---------- Início do app ---------- */
